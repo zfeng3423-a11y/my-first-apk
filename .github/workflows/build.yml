@@ -1,0 +1,30 @@
+name: BuildAPK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - run: |
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          mkdir -p app/src/main/java/com/example/hello app/src/main/res/layout
+          printf '%s\n' 'pluginManagement{repositories{google();mavenCentral();gradlePluginPortal()}}' 'dependencyResolutionManagement{repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS);repositories{google();mavenCentral()}}' 'rootProject.name="HelloApk"' 'include ":app"' > settings.gradle
+          echo 'plugins{id "com.android.application" version "8.5.2" apply false}' > build.gradle
+          echo 'plugins{id "com.android.application"};android{namespace "com.example.hello";compileSdk 34;defaultConfig{applicationId "com.example.hello";minSdk 26;targetSdk 34;versionCode 1;versionName "1.0"}}' > app/build.gradle
+          echo '<?xml version="1.0" encoding="utf-8"?><manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:label="测试APK" android:theme="@android:style/Theme.Material.Light.NoActionBar"><activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>' > app/src/main/AndroidManifest.xml
+          echo '<?xml version="1.0" encoding="utf-8"?><LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center"><TextView android:id="@+id/tv" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="点我试试" android:textSize="24sp"/><Button android:id="@+id/btn" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="+1"/></LinearLayout>' > app/src/main/res/layout/activity_main.xml
+          echo 'package com.example.hello; import android.app.Activity; import android.os.Bundle; import android.view.*; import android.widget.*; public class MainActivity extends Activity { int n=0; protected void onCreate(Bundle b){ super.onCreate(b); setContentView(R.layout.activity_main); TextView tv=findViewById(R.id.tv); Button btn=findViewById(R.id.btn); btn.setOnClickListener(new View.OnClickListener(){ public void onClick(View v){ n++; tv.setText("点击 "+n+" 次"); }}); } }' > app/src/main/java/com/example/hello/MainActivity.java
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: app/build/outputs/apk/debug/app-debug.apk
